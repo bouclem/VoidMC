@@ -4,7 +4,7 @@
 
 VoidMC is a standalone Minecraft modding API. It is **not** a library or plugin for existing platforms like Fabric, Forge, or NeoForge — it is an entirely new modding platform built from the ground up.
 
-The API source lives in the `VoidMC-API/` folder, with separate subdirectories for each supported Minecraft version.
+The API source lives in the `VoidMC-API/` folder, with separate subdirectories for each supported Minecraft version. The mod loader lives in `VoidMC-Loader/` and handles injecting mods into Minecraft, similar to how Fabric Loader or Forge's loader works.
 
 ## Supported Versions
 

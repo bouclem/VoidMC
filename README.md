@@ -38,6 +38,7 @@ More libraries may be added in the future.
 
 ```
 VoidMC-API/       — The core API, organized by Minecraft version
+VoidMC-Loader/    — The mod loader, handles injecting mods into Minecraft
 VoidMC-website/   — Project website (coming after the API)
 docs/             — Documentation
 ```
