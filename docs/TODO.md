@@ -1,0 +1,19 @@
+# VoidMC — TODO
+
+## Loader
+- [ ] Mod dependency resolution
+- [x] Mod metadata (voidmc.mod.json) — v0.0.2
+- [x] Version compatibility checks — v0.0.2
+- [ ] Bytecode transformation support via Instrumentation API
+- [x] Proper logging framework (VoidLogger) — v0.0.2
+
+## API
+- [ ] Event system (hooks for game events)
+- [ ] UI Libs implementation
+- [ ] Nostalgia Libs implementation
+- [ ] Vulkan Libs (waiting on Mojang)
+
+## Website
+- [ ] Set up project website
+- [ ] API download page
+- [ ] Mod development docs and tutorials

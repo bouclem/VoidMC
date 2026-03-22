@@ -1,0 +1,28 @@
+plugins {
+    id 'java'
+}
+
+group = 'com.voidmc'
+version = '0.0.2'
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+sourceSets {
+    main {
+        resources {
+            srcDirs = ['resources']
+        }
+    }
+}
+
+jar {
+    manifest {
+        attributes(
+            'Premain-Class': 'com.voidmc.loader.VoidMCAgent'
+        )
+    }
+    archiveBaseName = 'VoidMC-Loader'
+}

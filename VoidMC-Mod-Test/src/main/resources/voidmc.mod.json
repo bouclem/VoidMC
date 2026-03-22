@@ -1,0 +1,6 @@
+{
+    "name": "TestMod",
+    "version": "0.0.1",
+    "main": "com.voidmc.testmod.TestMod",
+    "api": "0.0.2"
+}

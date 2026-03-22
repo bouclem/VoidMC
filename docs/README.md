@@ -27,6 +27,48 @@ VoidMC ships with custom libraries integrated directly into the API:
 
 Additional libraries may be introduced as the project evolves.
 
+## VoidMC-Loader (v0.0.2)
+
+The loader is a Java agent that injects into Minecraft at launch via `-javaagent`. It:
+
+1. Prints `VoidMC loaded 🔥` on startup (with timestamp via VoidLogger)
+2. Scans the `mods/` directory for mod JARs
+3. Reads `voidmc.mod.json` from each JAR for metadata
+4. Checks API version compatibility before loading
+5. Loads the mod's main class and calls `onEnable()`
+
+### Usage
+
+```bash
+# 1. Build the loader
+cd VoidMC-Loader
+gradle build
+
+# 2. Build the test mod
+cd ../VoidMC-Mod-Test
+gradle build
+
+# 3. Place the test mod JAR in a mods/ folder next to Minecraft
+cp build/libs/VoidMC-Mod-Test-0.0.1.jar ../mods/
+
+# 4. Launch Minecraft with the agent
+java -javaagent:VoidMC-Loader-0.0.2.jar -jar minecraft.jar
+```
+
+### Creating a Mod
+
+1. Implement `com.voidmc.api.VoidMod`
+2. Add a `voidmc.mod.json` in your JAR root:
+   ```json
+   {
+       "name": "MyMod",
+       "version": "1.0.0",
+       "main": "com.example.MyMod",
+       "api": "0.0.2"
+   }
+   ```
+3. Build as a JAR and drop into the `mods/` folder
+
 ## Website
 
 A project website (`VoidMC-website/`) is planned for after the core API reaches a usable state. The site will offer:
@@ -38,4 +80,3 @@ A project website (`VoidMC-website/`) is planned for after the core API reaches 
 
 - [TODO](TODO.md) — Current tasks and roadmap
 - [CHANGELOG](CHANGELOG.md) — Version history
-
