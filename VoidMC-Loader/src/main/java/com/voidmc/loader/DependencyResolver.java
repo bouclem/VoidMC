@@ -1,5 +1,7 @@
 package com.voidmc.loader;
 
+import com.voidmc.util.VoidLogger;
+
 import java.util.*;
 
 /**

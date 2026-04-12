@@ -1,6 +1,7 @@
 package com.voidmc.loader;
 
 import com.voidmc.api.VoidTransformer;
+import com.voidmc.util.VoidLogger;
 
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;

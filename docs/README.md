@@ -27,7 +27,7 @@ VoidMC ships with custom libraries integrated directly into the API:
 
 Additional libraries may be introduced as the project evolves.
 
-## VoidMC-Loader (v0.0.5)
+## VoidMC-Loader (v0.1.0)
 
 The loader is a Java agent that injects into Minecraft at launch via `-javaagent`. It:
 
@@ -65,7 +65,7 @@ Declare it in `voidmc.mod.json`:
     "name": "MyMod",
     "version": "1.0.0",
     "main": "com.example.MyMod",
-    "api": "0.0.4",
+    "api": "0.1.0",
     "transformers": ["com.example.MyTransformer"]
 }
 ```
@@ -85,7 +85,7 @@ gradle build
 cp build/libs/VoidMC-Mod-Test-0.0.1.jar ../mods/
 
 # 4. Launch Minecraft with the agent
-java -javaagent:VoidMC-Loader-0.0.5.jar -jar minecraft.jar
+java -javaagent:VoidMC-Loader-0.1.0.jar -jar minecraft.jar
 ```
 
 ### Gradle Run Tasks
@@ -129,7 +129,7 @@ alone.boot.delay=15
        "name": "MyMod",
        "version": "1.0.0",
        "main": "com.example.MyMod",
-       "api": "0.0.4"
+       "api": "0.1.0"
    }
    ```
 3. Optionally declare dependencies and/or transformers:
@@ -138,7 +138,7 @@ alone.boot.delay=15
        "name": "MyAddon",
        "version": "1.0.0",
        "main": "com.example.MyAddon",
-       "api": "0.0.4",
+       "api": "0.1.0",
        "dependencies": {
            "CoreLib": "2.0.0"
        },
@@ -146,6 +146,60 @@ alone.boot.delay=15
    }
    ```
 4. Build as a JAR and drop into the `mods/` folder
+
+## VoidMC API (v0.1.0)
+
+The unified API lives in `VoidMC-API/common/`. Mods compile against this — it's the same API regardless of Minecraft version. Version-specific adapters (in `VoidMC-API/<version>/`) handle the translation to Mojang internals.
+
+### Event System
+
+```java
+public class MyListener {
+    @EventHandler
+    public void onJoin(PlayerJoinEvent event) {
+        event.getPlayer().sendMessage("Welcome!");
+    }
+
+    @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
+    public void onChat(ChatEvent event) {
+        if (event.getMessage().contains("bad")) {
+            event.setCancelled(true);
+        }
+    }
+}
+
+// In your mod's onLoad():
+EventBus.get().register(new MyListener());
+```
+
+### Commands
+
+```java
+CommandRegistry.get().register("hello", (sender, args) -> {
+    sender.sendMessage("Hello from VoidMC!");
+    return true;
+});
+```
+
+### Scheduler
+
+```java
+// Run once after 1 second (20 ticks)
+Scheduler.get().runLater(20, () -> { ... });
+
+// Run every 5 seconds, starting after 2 seconds
+ScheduledTask task = Scheduler.get().runRepeating(40, 100, () -> { ... });
+task.cancel();
+```
+
+### Config
+
+```java
+ModConfig config = new ModConfig("MyMod");
+config.setDefault("greeting", "Hello!");
+config.load();
+String greeting = config.getString("greeting");
+```
 
 ## Website
 

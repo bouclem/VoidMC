@@ -11,7 +11,7 @@ java {
 }
 
 dependencies {
-    compileOnly files('../VoidMC-Loader/build/libs/VoidMC-Loader-0.0.2.jar')
+    compileOnly project(':VoidMC-API:common')
 }
 
 jar {

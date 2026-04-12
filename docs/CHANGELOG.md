@@ -1,5 +1,25 @@
 # VoidMC — Changelog
 
+## v0.1.0 — 2026-04-12
+
+### Project Structure
+- **API moved to VoidMC-API/common/**: All API code now lives in its own module under `VoidMC-API/common/`. The loader only contains loader code. Mods compile against the common API.
+- **Multi-project Gradle build**: Root `settings.gradle` ties together `VoidMC-API:common`, `VoidMC-Loader`, and `VoidMC-Mod-Test` as proper subprojects with shared config.
+- **VoidLogger moved to `com.voidmc.util`**: Shared utility, used by both API and loader.
+
+### Loader
+- **Mod lifecycle**: Three phases — `onLoad()` (early init, all mods) → `onEnable()` (all mods) → `onDisable()` (shutdown, reverse order). `onLoad()` and `onDisable()` have default no-op implementations so existing mods don't break.
+- **Inter-mod access**: `ModLoader.getMod("ModName")` returns a loaded mod instance. `ModLoader.getLoadedMods()` returns all loaded mods.
+- **Shutdown hook**: JVM shutdown hook calls `onDisable()` on all mods in reverse load order, then cleans up EventBus, CommandRegistry, and Scheduler.
+
+### API (new)
+- **Event system**: `EventBus` singleton with `@EventHandler` annotation, `EventPriority` (LOWEST→MONITOR), `Cancellable` interface. Register listener objects, fire events.
+- **Core events**: `PlayerJoinEvent`, `PlayerQuitEvent`, `ChatEvent` (cancellable), `ServerTickEvent`.
+- **VoidPlayer interface**: Version-agnostic player — `getName()`, `getUUID()`, `sendMessage()`, `isOp()`, `kick()`, `getHandle()`. Same API on b1.7.3 and 1.21.11.
+- **Command system**: `CommandRegistry` singleton, `Command` functional interface, `CommandSender` interface. Mods register commands, version adapters dispatch them.
+- **Scheduler**: Tick-based `Scheduler` singleton — `runLater(ticks, action)`, `runRepeating(delay, interval, action)`. Version adapters call `tick()` each server tick.
+- **ModConfig**: Properties-based config per mod at `mods/config/<modname>.properties`. Supports defaults, typed getters (String, int, boolean, double), auto-creates file.
+
 ## v0.0.5 — 2026-04-12
 
 - **Gradle run tasks**: New `runClient`, `runServer`, and `setupWorkspace` tasks for launching Minecraft with the VoidMC agent directly from Gradle.

@@ -1,5 +1,7 @@
 package com.voidmc.loader;
 
+import com.voidmc.util.VoidLogger;
+
 import java.lang.instrument.Instrumentation;
 
 /**
@@ -23,6 +25,13 @@ public class VoidMCAgent {
         // Load mods from the mods/ directory
         ModLoader modLoader = new ModLoader(transformationService);
         modLoader.loadMods();
+
+        // Shutdown hook — call onDisable() on all mods
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            if (ModLoader.getInstance() != null) {
+                ModLoader.getInstance().shutdown();
+            }
+        }));
     }
 
     /**

@@ -1,0 +1,11 @@
+// Root build — shared config for all VoidMC subprojects
+subprojects {
+    apply plugin: 'java'
+
+    group = 'com.voidmc'
+
+    java {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}

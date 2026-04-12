@@ -1,0 +1,5 @@
+rootProject.name = 'VoidMC'
+
+include 'VoidMC-API:common'
+include 'VoidMC-Loader'
+include 'VoidMC-Mod-Test'
