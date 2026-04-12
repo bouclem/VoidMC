@@ -1,10 +1,10 @@
 # VoidMC — TODO
 
 ## Loader
-- [ ] Mod dependency resolution
+- [x] Mod dependency resolution — v0.0.4
 - [x] Mod metadata (voidmc.mod.json) — v0.0.2
 - [x] Version compatibility checks — v0.0.2
-- [ ] Bytecode transformation support via Instrumentation API
+- [x] Bytecode transformation support via Instrumentation API — v0.0.3
 - [x] Proper logging framework (VoidLogger) — v0.0.2
 
 ## API

@@ -27,15 +27,48 @@ VoidMC ships with custom libraries integrated directly into the API:
 
 Additional libraries may be introduced as the project evolves.
 
-## VoidMC-Loader (v0.0.2)
+## VoidMC-Loader (v0.0.4)
 
 The loader is a Java agent that injects into Minecraft at launch via `-javaagent`. It:
 
 1. Prints `VoidMC loaded 🔥` on startup (with timestamp via VoidLogger)
-2. Scans the `mods/` directory for mod JARs
-3. Reads `voidmc.mod.json` from each JAR for metadata
-4. Checks API version compatibility before loading
-5. Loads the mod's main class and calls `onEnable()`
+2. Registers the bytecode transformation pipeline with the Instrumentation API
+3. Scans the `mods/` directory for mod JARs
+4. Reads `voidmc.mod.json` from each JAR for metadata
+5. Checks API version compatibility before loading
+6. Resolves mod dependencies and determines load order (dependency-first)
+7. Instantiates and registers any declared `VoidTransformer` implementations
+8. Loads each mod's main class and calls `onEnable()` in dependency order
+
+### Bytecode Transformers
+
+Mods can transform class bytecode at load time by implementing `VoidTransformer`:
+
+```java
+import com.voidmc.api.VoidTransformer;
+
+public class MyTransformer implements VoidTransformer {
+    @Override
+    public byte[] transform(String className, byte[] classBytes) {
+        if (!"net/minecraft/server/MinecraftServer".equals(className)) {
+            return null; // skip — don't modify this class
+        }
+        // modify classBytes here (e.g. with ASM)
+        return classBytes;
+    }
+}
+```
+
+Declare it in `voidmc.mod.json`:
+```json
+{
+    "name": "MyMod",
+    "version": "1.0.0",
+    "main": "com.example.MyMod",
+    "api": "0.0.4",
+    "transformers": ["com.example.MyTransformer"]
+}
+```
 
 ### Usage
 
@@ -52,7 +85,7 @@ gradle build
 cp build/libs/VoidMC-Mod-Test-0.0.1.jar ../mods/
 
 # 4. Launch Minecraft with the agent
-java -javaagent:VoidMC-Loader-0.0.2.jar -jar minecraft.jar
+java -javaagent:VoidMC-Loader-0.0.4.jar -jar minecraft.jar
 ```
 
 ### Creating a Mod
@@ -64,10 +97,23 @@ java -javaagent:VoidMC-Loader-0.0.2.jar -jar minecraft.jar
        "name": "MyMod",
        "version": "1.0.0",
        "main": "com.example.MyMod",
-       "api": "0.0.2"
+       "api": "0.0.4"
    }
    ```
-3. Build as a JAR and drop into the `mods/` folder
+3. Optionally declare dependencies and/or transformers:
+   ```json
+   {
+       "name": "MyAddon",
+       "version": "1.0.0",
+       "main": "com.example.MyAddon",
+       "api": "0.0.4",
+       "dependencies": {
+           "CoreLib": "2.0.0"
+       },
+       "transformers": ["com.example.MyTransformer"]
+   }
+   ```
+4. Build as a JAR and drop into the `mods/` folder
 
 ## Website
 

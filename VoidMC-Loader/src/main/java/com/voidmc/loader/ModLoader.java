@@ -1,6 +1,7 @@
 package com.voidmc.loader;
 
 import com.voidmc.api.VoidMod;
+import com.voidmc.api.VoidTransformer;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -8,20 +9,27 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.*;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 
 /**
  * Scans the mods/ directory for JAR files, reads voidmc.mod.json
- * metadata, checks version compatibility, and loads mods.
+ * metadata, resolves dependencies, registers transformers,
+ * and loads mods in dependency order.
  */
 public class ModLoader {
 
-    public static final String LOADER_VERSION = "0.0.2";
+    public static final String LOADER_VERSION = "0.0.4";
     private static final String MODS_DIR = "mods";
     private static final String METADATA_FILE = "voidmc.mod.json";
 
     private final VoidLogger logger = new VoidLogger("VoidMC");
+    private final TransformationService transformationService;
+
+    public ModLoader(TransformationService transformationService) {
+        this.transformationService = transformationService;
+    }
 
     public void loadMods() {
         File modsFolder = new File(MODS_DIR);
@@ -39,43 +47,98 @@ public class ModLoader {
             return;
         }
 
+        // Phase 1: Scan all JARs and collect metadata
+        Map<String, ModMetadata> discoveredMods = new LinkedHashMap<>();
+        Map<String, File> modJars = new LinkedHashMap<>();
+
         for (File jar : jars) {
-            loadMod(jar);
-        }
-    }
-
-    private void loadMod(File jarFile) {
-        try (JarFile jar = new JarFile(jarFile)) {
-            JarEntry entry = jar.getJarEntry(METADATA_FILE);
-
-            if (entry == null) {
-                logger.warn("Skipping " + jarFile.getName() + " — no " + METADATA_FILE + " found.");
-                return;
-            }
-
-            // Parse metadata
-            ModMetadata metadata = parseMetadata(jar, entry);
-
-            if (metadata == null) {
-                logger.error("Failed to parse metadata in " + jarFile.getName());
-                return;
-            }
-
-            logger.info("Found mod: " + metadata);
+            ModMetadata metadata = scanMod(jar);
+            if (metadata == null) continue;
 
             // Version compatibility check
             if (!LOADER_VERSION.equals(metadata.getApi())) {
                 logger.warn("Mod " + metadata.getName() + " requires API " + metadata.getApi()
                         + " but loader is " + LOADER_VERSION + " — skipping (incompatible).");
-                return;
+                continue;
             }
 
-            // Load the main class
+            if (discoveredMods.containsKey(metadata.getName())) {
+                logger.warn("Duplicate mod " + metadata.getName() + " in " + jar.getName() + " — skipping.");
+                continue;
+            }
+
+            discoveredMods.put(metadata.getName(), metadata);
+            modJars.put(metadata.getName(), jar);
+        }
+
+        if (discoveredMods.isEmpty()) {
+            logger.info("No compatible mods found.");
+            return;
+        }
+
+        // Phase 2: Resolve dependencies
+        DependencyResolver resolver = new DependencyResolver();
+        DependencyResolver.Result result = resolver.resolve(discoveredMods);
+
+        if (result.hasErrors()) {
+            for (String error : result.getErrors()) {
+                logger.error(error);
+            }
+        }
+
+        // Phase 3: Load mods in resolved order
+        for (String modName : result.getLoadOrder()) {
+            loadMod(modJars.get(modName), discoveredMods.get(modName));
+        }
+
+        int count = transformationService.getTransformerCount();
+        if (count > 0) {
+            logger.info("Registered " + count + " bytecode transformer(s).");
+        }
+    }
+
+    /**
+     * Scans a JAR for voidmc.mod.json and returns parsed metadata, or null.
+     */
+    private ModMetadata scanMod(File jarFile) {
+        try (JarFile jar = new JarFile(jarFile)) {
+            JarEntry entry = jar.getJarEntry(METADATA_FILE);
+
+            if (entry == null) {
+                logger.warn("Skipping " + jarFile.getName() + " — no " + METADATA_FILE + " found.");
+                return null;
+            }
+
+            ModMetadata metadata = parseMetadata(jar, entry);
+
+            if (metadata == null) {
+                logger.error("Failed to parse metadata in " + jarFile.getName());
+                return null;
+            }
+
+            logger.info("Found mod: " + metadata);
+            return metadata;
+
+        } catch (Exception e) {
+            logger.error("Error scanning " + jarFile.getName(), e);
+            return null;
+        }
+    }
+
+    /**
+     * Loads a single mod: creates classloader, registers transformers, instantiates main class.
+     */
+    private void loadMod(File jarFile, ModMetadata metadata) {
+        try {
             URLClassLoader classLoader = new URLClassLoader(
                     new URL[]{jarFile.toURI().toURL()},
                     getClass().getClassLoader()
             );
 
+            // Register bytecode transformers before loading the main class
+            loadTransformers(metadata, classLoader);
+
+            // Load the main class
             Class<?> modClass = classLoader.loadClass(metadata.getMain());
 
             if (!VoidMod.class.isAssignableFrom(modClass)) {
@@ -88,13 +151,36 @@ public class ModLoader {
             mod.onEnable();
 
         } catch (Exception e) {
-            logger.error("Error loading " + jarFile.getName(), e);
+            logger.error("Error loading " + metadata.getName(), e);
+        }
+    }
+
+    /**
+     * Instantiates and registers all transformers declared by a mod.
+     */
+    private void loadTransformers(ModMetadata metadata, ClassLoader classLoader) {
+        for (String transformerClass : metadata.getTransformers()) {
+            try {
+                Class<?> cls = classLoader.loadClass(transformerClass);
+
+                if (!VoidTransformer.class.isAssignableFrom(cls)) {
+                    logger.error("Transformer " + transformerClass + " does not implement VoidTransformer — skipping.");
+                    continue;
+                }
+
+                VoidTransformer transformer = (VoidTransformer) cls.getDeclaredConstructor().newInstance();
+                transformationService.addTransformer(transformer);
+                logger.info("Registered transformer: " + transformerClass);
+
+            } catch (Exception e) {
+                logger.error("Failed to load transformer " + transformerClass, e);
+            }
         }
     }
 
     /**
      * Minimal JSON parser for voidmc.mod.json.
-     * Avoids external dependencies — handles flat key-value pairs only.
+     * Handles flat key-value pairs, simple string arrays, and simple string-string objects.
      */
     private ModMetadata parseMetadata(JarFile jar, JarEntry entry) {
         try (InputStream is = jar.getInputStream(entry);
@@ -111,12 +197,14 @@ public class ModLoader {
             String version = extractJsonValue(json, "version");
             String main = extractJsonValue(json, "main");
             String api = extractJsonValue(json, "api");
+            List<String> transformers = extractJsonArray(json, "transformers");
+            Map<String, String> dependencies = extractJsonObject(json, "dependencies");
 
             if (name == null || version == null || main == null || api == null) {
                 return null;
             }
 
-            return new ModMetadata(name, version, main, api);
+            return new ModMetadata(name, version, main, api, transformers, dependencies);
 
         } catch (Exception e) {
             logger.error("Error reading " + METADATA_FILE, e);
@@ -124,10 +212,6 @@ public class ModLoader {
         }
     }
 
-    /**
-     * Extracts a string value from a flat JSON object by key.
-     * e.g. extractJsonValue({"name": "TestMod"}, "name") -> "TestMod"
-     */
     private String extractJsonValue(String json, String key) {
         String search = "\"" + key + "\"";
         int keyIndex = json.indexOf(search);
@@ -143,5 +227,84 @@ public class ModLoader {
         if (endQuote == -1) return null;
 
         return json.substring(startQuote + 1, endQuote);
+    }
+
+    private List<String> extractJsonArray(String json, String key) {
+        List<String> result = new ArrayList<>();
+        String search = "\"" + key + "\"";
+        int keyIndex = json.indexOf(search);
+        if (keyIndex == -1) return result;
+
+        int bracketStart = json.indexOf('[', keyIndex + search.length());
+        if (bracketStart == -1) return result;
+
+        int bracketEnd = json.indexOf(']', bracketStart);
+        if (bracketEnd == -1) return result;
+
+        String content = json.substring(bracketStart + 1, bracketEnd);
+        int i = 0;
+        while (i < content.length()) {
+            int sq = content.indexOf('"', i);
+            if (sq == -1) break;
+            int eq = content.indexOf('"', sq + 1);
+            if (eq == -1) break;
+            result.add(content.substring(sq + 1, eq));
+            i = eq + 1;
+        }
+        return result;
+    }
+
+    /**
+     * Extracts a simple JSON object (flat string-string map) by key.
+     * e.g. extractJsonObject({"dependencies": {"ModA": "1.0"}}, "dependencies")
+     *   -> {ModA=1.0}
+     */
+    private Map<String, String> extractJsonObject(String json, String key) {
+        Map<String, String> result = new LinkedHashMap<>();
+        String search = "\"" + key + "\"";
+        int keyIndex = json.indexOf(search);
+        if (keyIndex == -1) return result;
+
+        int braceStart = json.indexOf('{', keyIndex + search.length());
+        if (braceStart == -1) return result;
+
+        // Find matching closing brace (handle nesting)
+        int depth = 1;
+        int braceEnd = -1;
+        for (int i = braceStart + 1; i < json.length(); i++) {
+            if (json.charAt(i) == '{') depth++;
+            else if (json.charAt(i) == '}') {
+                depth--;
+                if (depth == 0) {
+                    braceEnd = i;
+                    break;
+                }
+            }
+        }
+        if (braceEnd == -1) return result;
+
+        String content = json.substring(braceStart + 1, braceEnd);
+
+        // Parse key-value pairs
+        int i = 0;
+        while (i < content.length()) {
+            int kStart = content.indexOf('"', i);
+            if (kStart == -1) break;
+            int kEnd = content.indexOf('"', kStart + 1);
+            if (kEnd == -1) break;
+
+            int colon = content.indexOf(':', kEnd + 1);
+            if (colon == -1) break;
+
+            int vStart = content.indexOf('"', colon + 1);
+            if (vStart == -1) break;
+            int vEnd = content.indexOf('"', vStart + 1);
+            if (vEnd == -1) break;
+
+            result.put(content.substring(kStart + 1, kEnd), content.substring(vStart + 1, vEnd));
+            i = vEnd + 1;
+        }
+
+        return result;
     }
 }

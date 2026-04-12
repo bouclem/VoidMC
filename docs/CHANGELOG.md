@@ -1,5 +1,22 @@
 # VoidMC — Changelog
 
+## v0.0.4 — 2026-04-12
+
+- **Mod dependency resolution**: Mods can now declare dependencies on other mods via `"dependencies"` in `voidmc.mod.json`. The loader validates that required mods are present with matching versions.
+- **DependencyResolver**: New class that builds a dependency graph, detects missing dependencies, version mismatches, and circular dependency chains. Returns a topologically sorted load order (Kahn's algorithm).
+- **Load order**: Mods are now loaded in dependency-first order — a mod's dependencies are always enabled before it is.
+- **Duplicate mod detection**: Loader warns and skips duplicate mod names.
+- **ModLoader refactored**: Now operates in 3 phases — scan all JARs, resolve dependencies, then load in order.
+
+## v0.0.3 — 2026-04-12
+
+- **Bytecode transformation via Instrumentation API**: Mods can now register `VoidTransformer` implementations to modify class bytecode at load time.
+- **VoidTransformer interface**: New API interface in `com.voidmc.api` — receives class name + bytes, returns modified bytes or null to skip.
+- **TransformationService**: Bridge between Java's `ClassFileTransformer` and mod-provided `VoidTransformer` instances. Supports chaining multiple transformers.
+- **voidmc.mod.json `transformers` field**: Mods can declare an optional `"transformers"` array of fully qualified class names.
+- **Can-Retransform-Classes**: Manifest now enables retransformation support for future use.
+- **ModMetadata updated**: Now parses and exposes the transformers list.
+
 ## v0.0.2 — 2026-03-22
 
 - **voidmc.mod.json metadata**: Mods now declare name, version, main class, and API version in a JSON file. Replaces ServiceLoader.

@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'com.voidmc'
-version = '0.0.2'
+version = '0.0.4'
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -21,7 +21,8 @@ sourceSets {
 jar {
     manifest {
         attributes(
-            'Premain-Class': 'com.voidmc.loader.VoidMCAgent'
+            'Premain-Class': 'com.voidmc.loader.VoidMCAgent',
+            'Can-Retransform-Classes': 'true'
         )
     }
     archiveBaseName = 'VoidMC-Loader'
