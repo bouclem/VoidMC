@@ -27,7 +27,7 @@ VoidMC ships with custom libraries integrated directly into the API:
 
 Additional libraries may be introduced as the project evolves.
 
-## VoidMC-Loader (v0.0.4)
+## VoidMC-Loader (v0.0.5)
 
 The loader is a Java agent that injects into Minecraft at launch via `-javaagent`. It:
 
@@ -85,7 +85,39 @@ gradle build
 cp build/libs/VoidMC-Mod-Test-0.0.1.jar ../mods/
 
 # 4. Launch Minecraft with the agent
-java -javaagent:VoidMC-Loader-0.0.4.jar -jar minecraft.jar
+java -javaagent:VoidMC-Loader-0.0.5.jar -jar minecraft.jar
+```
+
+### Gradle Run Tasks
+
+```bash
+# Set up run directories
+gradlew setupWorkspace
+
+# Launch client with VoidMC
+gradlew runClient
+
+# Launch server with VoidMC
+gradlew runServer
+
+# Solo multiplayer — server + 2 clients
+gradlew runServer --alone=2
+
+# Solo multiplayer — server + 4 clients
+gradlew runServer --alone=4
+
+# Beyond the 6-client safety limit (not recommended)
+gradlew runServer --alone=10 --RPL
+```
+
+Configure paths and memory in `gradle.properties`:
+```properties
+minecraft.client.jar=run/client/minecraft.jar
+minecraft.server.jar=run/server/minecraft_server.jar
+client.memory=2G
+server.memory=2G
+alone.client.memory=1G
+alone.boot.delay=15
 ```
 
 ### Creating a Mod

@@ -1,5 +1,14 @@
 # VoidMC — Changelog
 
+## v0.0.5 — 2026-04-12
+
+- **Gradle run tasks**: New `runClient`, `runServer`, and `setupWorkspace` tasks for launching Minecraft with the VoidMC agent directly from Gradle.
+- **`--alone=N` mode**: `gradlew runServer --alone=2` launches a server + N client windows with unique offline usernames (VoidPlayer1, VoidPlayer2, etc.) that auto-connect to localhost. Each client gets its own game directory. Great for testing multiplayer and morph mods solo.
+- **`--RPL` flag**: Removes the 6-client safety limit on alone mode. Use `--alone=10 --RPL` to go beyond 6 (not recommended — heavy on CPU/memory).
+- **`gradle.properties`**: Configurable paths for Minecraft JARs, memory allocation, and alone-mode boot delay.
+- **Auto EULA**: Dev server auto-accepts EULA on first run.
+- **Shutdown hook**: Ctrl+C in alone mode cleanly kills all server and client processes.
+
 ## v0.0.4 — 2026-04-12
 
 - **Mod dependency resolution**: Mods can now declare dependencies on other mods via `"dependencies"` in `voidmc.mod.json`. The loader validates that required mods are present with matching versions.

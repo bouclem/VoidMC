@@ -6,6 +6,8 @@
 - [x] Version compatibility checks — v0.0.2
 - [x] Bytecode transformation support via Instrumentation API — v0.0.3
 - [x] Proper logging framework (VoidLogger) — v0.0.2
+- [x] Gradle run tasks (runClient, runServer) — v0.0.5
+- [x] Alone mode (--alone=N, --RPL) — v0.0.5
 
 ## API
 - [ ] Event system (hooks for game events)

@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'com.voidmc'
-version = '0.0.4'
+version = '0.0.5'
 
 java {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -26,4 +26,258 @@ jar {
         )
     }
     archiveBaseName = 'VoidMC-Loader'
+}
+
+// ---------------------------------------------------------------------------
+// Run tasks
+// ---------------------------------------------------------------------------
+
+def runDir     = project.property('run.dir')
+def clientJar  = project.property('minecraft.client.jar')
+def serverJar  = project.property('minecraft.server.jar')
+def clientMem  = project.property('client.memory')
+def serverMem  = project.property('server.memory')
+def aloneClientMem = project.property('alone.client.memory')
+def aloneBootDelay = project.property('alone.boot.delay').toInteger()
+
+/**
+ * Creates the run directory structure.
+ */
+task setupWorkspace {
+    group = 'voidmc'
+    description = 'Creates the run directory structure for client/server.'
+
+    doLast {
+        file("${runDir}/client").mkdirs()
+        file("${runDir}/server").mkdirs()
+        file("${runDir}/server/mods").mkdirs()
+        file("${runDir}/client/mods").mkdirs()
+        logger.lifecycle('[VoidMC] Workspace directories created under ${runDir}/')
+    }
+}
+
+// ---------------------------------------------------------------------------
+// runClient
+// ---------------------------------------------------------------------------
+
+task runClient(type: JavaExec) {
+    group = 'voidmc'
+    description = 'Launches Minecraft client with VoidMC agent.'
+    dependsOn jar
+
+    def agentJar = jar.archiveFile.get().asFile
+
+    doFirst {
+        def mc = file(clientJar)
+        if (!mc.exists()) {
+            throw new GradleException("Minecraft client JAR not found at: ${mc.absolutePath}\nSet 'minecraft.client.jar' in gradle.properties.")
+        }
+        file("${runDir}/client/mods").mkdirs()
+
+        classpath = files(mc)
+        mainClass = '' // overridden by -jar style below
+        jvmArgs = [
+            "-javaagent:${agentJar.absolutePath}",
+            "-Xmx${clientMem}",
+            "-jar", mc.absolutePath
+        ]
+        // Clear classpath since we use -jar
+        classpath = files()
+        workingDir = file("${runDir}/client")
+    }
+
+    // JavaExec needs a mainClass even though -jar overrides it
+    mainClass = 'net.minecraft.client.main.Main'
+}
+
+// ---------------------------------------------------------------------------
+// RunServerTask — custom task with --alone and --RPL options
+// ---------------------------------------------------------------------------
+
+import org.gradle.api.tasks.options.Option
+
+abstract class RunServerTask extends DefaultTask {
+
+    private String aloneCount = null
+    private boolean rpl = false
+
+    @Option(option = "alone", description = "Solo multiplayer: launch server + N client windows (max 6, or unlimited with --RPL)")
+    void setAlone(String count) {
+        this.aloneCount = count
+    }
+
+    @Option(option = "RPL", description = "Remove Player Limit — allows more than 6 alone-mode clients (not recommended)")
+    void setRpl(boolean value) {
+        this.rpl = value
+    }
+
+    @javax.inject.Inject
+    abstract org.gradle.process.ExecOperations getExecOps()
+
+    @TaskAction
+    void run() {
+        def proj = project
+        def agentJar = proj.tasks.jar.archiveFile.get().asFile
+        def sJar = proj.file(proj.property('minecraft.server.jar'))
+        def sRunDir = proj.file("${proj.property('run.dir')}/server")
+        def sMem = proj.property('server.memory')
+
+        if (!sJar.exists()) {
+            throw new GradleException("Minecraft server JAR not found at: ${sJar.absolutePath}\nSet 'minecraft.server.jar' in gradle.properties.")
+        }
+        sRunDir.mkdirs()
+        proj.file("${sRunDir}/mods").mkdirs()
+
+        // Accept EULA automatically for dev environment
+        def eula = new File(sRunDir, 'eula.txt')
+        if (!eula.exists()) {
+            eula.text = 'eula=true\n'
+            logger.lifecycle('[VoidMC] Auto-accepted EULA for dev server.')
+        }
+
+        if (aloneCount == null) {
+            // Normal server mode — blocking
+            logger.lifecycle('[VoidMC] Starting server...')
+            execServer(agentJar, sJar, sRunDir, sMem)
+        } else {
+            // Alone mode
+            runAloneMode(proj, agentJar, sJar, sRunDir, sMem)
+        }
+    }
+
+    private void execServer(File agentJar, File sJar, File sRunDir, String sMem) {
+        getExecOps().javaexec { spec ->
+            spec.mainClass = 'net.minecraft.server.Main'
+            spec.jvmArgs = [
+                "-javaagent:${agentJar.absolutePath}",
+                "-Xmx${sMem}",
+                "-jar", sJar.absolutePath,
+                "nogui"
+            ]
+            spec.classpath = project.files()
+            spec.workingDir = sRunDir
+            spec.standardInput = System.in
+        }
+    }
+
+    private void runAloneMode(proj, File agentJar, File sJar, File sRunDir, String sMem) {
+        int count
+        try {
+            count = Integer.parseInt(aloneCount)
+        } catch (NumberFormatException e) {
+            throw new GradleException("--alone requires a number, got: '${aloneCount}'. Usage: --alone=2")
+        }
+
+        if (count < 1) {
+            throw new GradleException("--alone count must be at least 1.")
+        }
+
+        int maxPlayers = 6
+        if (!rpl && count > maxPlayers) {
+            throw new GradleException(
+                "--alone=${count} exceeds the safety limit of ${maxPlayers} clients.\n" +
+                "This protects your CPU/memory. To override, add --RPL (Remove Player Limit).\n" +
+                "WARNING: High client counts will use significant system resources."
+            )
+        }
+
+        if (rpl && count > maxPlayers) {
+            logger.warn("[VoidMC] WARNING: --RPL active — launching ${count} clients. This may use significant CPU/memory.")
+        }
+
+        def cJar = proj.file(proj.property('minecraft.client.jar'))
+        if (!cJar.exists()) {
+            throw new GradleException("Minecraft client JAR not found at: ${cJar.absolutePath}\nSet 'minecraft.client.jar' in gradle.properties.")
+        }
+
+        def aloneClientMemory = proj.property('alone.client.memory')
+        def bootDelay = proj.property('alone.boot.delay').toInteger()
+        def baseRunDir = proj.property('run.dir')
+
+        List<Process> processes = []
+
+        // Shutdown hook — kill everything on Ctrl+C
+        def hook = new Thread({
+            logger.lifecycle('\n[VoidMC] Shutting down alone-mode processes...')
+            processes.each { p ->
+                if (p.isAlive()) p.destroyForcibly()
+            }
+        })
+        Runtime.getRuntime().addShutdownHook(hook)
+
+        try {
+            // 1. Start server
+            logger.lifecycle("[VoidMC] Starting server for alone mode...")
+            def serverProcess = startProcess(
+                agentJar, sJar, sRunDir, sMem,
+                'net.minecraft.server.Main', ['nogui'], null
+            )
+            processes.add(serverProcess)
+
+            // 2. Wait for server to boot
+            logger.lifecycle("[VoidMC] Waiting ${bootDelay}s for server to start...")
+            Thread.sleep(bootDelay * 1000L)
+
+            if (!serverProcess.isAlive()) {
+                throw new GradleException("Server process exited before clients could connect. Check server logs.")
+            }
+
+            // 3. Launch clients
+            for (int i = 1; i <= count; i++) {
+                def playerName = "VoidPlayer${i}"
+                def clientDir = proj.file("${baseRunDir}/alone/player${i}")
+                clientDir.mkdirs()
+                proj.file("${clientDir}/mods").mkdirs()
+
+                logger.lifecycle("[VoidMC] Launching client ${i}/${count} — ${playerName}")
+
+                def clientProcess = startProcess(
+                    agentJar, cJar, clientDir, aloneClientMemory,
+                    'net.minecraft.client.main.Main',
+                    ['--username', playerName, '--server', 'localhost', '--port', '25565'],
+                    null
+                )
+                processes.add(clientProcess)
+
+                // Small delay between client launches to avoid resource spikes
+                if (i < count) Thread.sleep(3000L)
+            }
+
+            logger.lifecycle("[VoidMC] Alone mode running — ${count} client(s) + server. Press Ctrl+C to stop all.")
+
+            // Wait for server to exit (main process)
+            serverProcess.waitFor()
+
+        } finally {
+            // Cleanup
+            processes.each { p ->
+                if (p.isAlive()) p.destroyForcibly()
+            }
+            try { Runtime.getRuntime().removeShutdownHook(hook) } catch (ignored) {}
+        }
+    }
+
+    private Process startProcess(File agentJar, File targetJar, File workDir, String memory,
+                                 String mainClass, List<String> extraArgs, Map<String, String> env) {
+        List<String> cmd = [
+            'java',
+            "-javaagent:${agentJar.absolutePath}",
+            "-Xmx${memory}",
+            '-jar', targetJar.absolutePath
+        ]
+        if (extraArgs) cmd.addAll(extraArgs)
+
+        ProcessBuilder pb = new ProcessBuilder(cmd)
+        pb.directory(workDir)
+        pb.inheritIO()
+        if (env) pb.environment().putAll(env)
+
+        return pb.start()
+    }
+}
+
+task runServer(type: RunServerTask) {
+    group = 'voidmc'
+    description = 'Launches Minecraft server with VoidMC agent. Use --alone=N for solo multiplayer testing.'
+    dependsOn jar
 }

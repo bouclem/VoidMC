@@ -20,7 +20,7 @@ import java.util.jar.JarFile;
  */
 public class ModLoader {
 
-    public static final String LOADER_VERSION = "0.0.4";
+    public static final String LOADER_VERSION = "0.0.5";
     private static final String MODS_DIR = "mods";
     private static final String METADATA_FILE = "voidmc.mod.json";
 
