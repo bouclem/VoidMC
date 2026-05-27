@@ -9,3 +9,24 @@ subprojects {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+
+// Shared config for every per-version adapter module under VoidMC-API.
+// `common` is excluded — it is the API itself and has no version target.
+configure(subprojects.findAll { it.path.startsWith(':VoidMC-API:') && it.name != 'common' }) {
+
+    dependencies {
+        // Adapters compile against the common API.
+        implementation project(':VoidMC-API:common')
+
+        // ASM is used to generate hook-injection bytecode. Marked compileOnly:
+        // the loader (or the runtime) is expected to provide ASM at run time.
+        // Pinned per the project's "no open ranges" dependency rule.
+        compileOnly 'org.ow2.asm:asm:9.7'
+        compileOnly 'org.ow2.asm:asm-tree:9.7'
+        compileOnly 'org.ow2.asm:asm-commons:9.7'
+    }
+
+    repositories {
+        mavenCentral()
+    }
+}

@@ -1,0 +1,5 @@
+version = '0.2.0'
+
+jar {
+    archiveBaseName = 'VoidMC-API-1.19.4'
+}

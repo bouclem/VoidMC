@@ -15,7 +15,8 @@ The API source lives in the `VoidMC-API/` folder, with separate subdirectories f
 - **1.19.4**
 - **1.20.1**
 - **1.21.1**
-- **1.21.11** — Latest supported version (distinct from 1.21.1)
+- **1.21.11** — Latest version with the Normal Versionning (distinct from 1.21.1)
+- **26.1.2** — Latest Supported Version (Different Versionning since 26.1)
 
 ## Built-in Libraries
 
@@ -147,9 +148,37 @@ alone.boot.delay=15
    ```
 4. Build as a JAR and drop into the `mods/` folder
 
-## VoidMC API (v0.1.0)
+## VoidMC API (v0.2.0)
 
 The unified API lives in `VoidMC-API/common/`. Mods compile against this — it's the same API regardless of Minecraft version. Version-specific adapters (in `VoidMC-API/<version>/`) handle the translation to Mojang internals.
+
+### Version Adapters
+
+Each supported Minecraft version ships a small adapter module under `VoidMC-API/<version>/`. Adapters share one shape:
+
+| Component | Job |
+|---|---|
+| `VersionAdapterImpl` | Entry point. Implements `com.voidmc.api.VersionAdapter`. Discovered through `ServiceLoader` (descriptor at `META-INF/services/com.voidmc.api.VersionAdapter`). |
+| `VoidPlayerImpl` | Reflective `VoidPlayer` wrapper around the version's NMS player class. |
+| `PlayerCommandSender` / `ConsoleCommandSender` | `CommandSender` adapters for in-game players and the server console. |
+| `EventHooks` | Static methods called from injected bytecode — these are what fire `EventBus` events, drive `Scheduler.tick()`, and route commands through `CommandRegistry`. |
+| `V_<v>_Transformer` | ASM `VoidTransformer` that injects calls to `EventHooks` into Minecraft classes (e.g. `PlayerList`, `MinecraftServer`). |
+
+Status (v0.2.0):
+
+| Version | Module | Status |
+|---|---|---|
+| b1.7.3 | scaffolded | not yet implemented |
+| 1.12.2 | scaffolded | not yet implemented |
+| 1.16.5 | scaffolded | not yet implemented |
+| 1.19.2 | scaffolded | not yet implemented |
+| 1.19.4 | scaffolded | not yet implemented |
+| 1.20.1 | scaffolded | not yet implemented |
+| 1.21.1 | scaffolded | not yet implemented |
+| **1.21.11** | **pilot** | join/quit/tick wired; chat & command hooks wired but not yet patched |
+| 26.1.2 | scaffolded | not yet implemented (will be near-trivial — ships deobfuscated) |
+
+Adapter modules never have the Minecraft jar on their compile classpath. They reach Minecraft through the JVM Instrumentation API and reflection at runtime — this keeps every adapter license-clean and version-isolated.
 
 ### Event System
 

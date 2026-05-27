@@ -1,5 +1,17 @@
 rootProject.name = 'VoidMC'
 
 include 'VoidMC-API:common'
+
+// Per-version adapters
+include 'VoidMC-API:b1.7.3'
+include 'VoidMC-API:1.12.2'
+include 'VoidMC-API:1.16.5'
+include 'VoidMC-API:1.19.2'
+include 'VoidMC-API:1.19.4'
+include 'VoidMC-API:1.20.1'
+include 'VoidMC-API:1.21.1'
+include 'VoidMC-API:1.21.11'
+include 'VoidMC-API:26.1.2'
+
 include 'VoidMC-Loader'
 include 'VoidMC-Mod-Test'

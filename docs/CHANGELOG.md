@@ -1,5 +1,21 @@
 # VoidMC — Changelog
 
+## v0.2.0 — 2026-05-27
+
+### API
+- **VersionAdapter interface**: New contract in `com.voidmc.api` — `getMinecraftVersion()`, `init(Instrumentation)`, `shutdown()`. Adapters are discovered via `ServiceLoader`, declared in `META-INF/services/com.voidmc.api.VersionAdapter`. Adapters talk to the JVM Instrumentation API directly so the API tier stays above the loader in the dependency graph.
+- **9 per-version adapter modules scaffolded**: `b1.7.3`, `1.12.2`, `1.16.5`, `1.19.2`, `1.19.4`, `1.20.1`, `1.21.1`, `1.21.11`, `26.1.2`. Each module ships a build script, a stub `VersionAdapterImpl`, and a `META-INF/services` descriptor. Skeletons log a "not yet implemented" warning at init — they compile and load but do nothing else.
+- **Pilot adapter — 1.21.11 (reference implementation)**:
+    - `VoidPlayerImpl` — reflective `VoidPlayer` wrapping NMS `ServerPlayer`. `MethodHandle`s cached on first use; failures logged and swallowed (never thrown back into MC).
+    - `PlayerCommandSender` / `ConsoleCommandSender` — `CommandSender` adapters.
+    - `EventHooks` — static methods invoked from injected bytecode (`onPlayerJoin`, `onPlayerQuit`, `onChat`, `onServerTick`, `onPlayerCommand`, `onConsoleCommand`).
+    - `V_1_21_11_Transformer` — ASM `VoidTransformer`. Currently injects join/quit hooks into `PlayerList#placeNewPlayer` / `#remove` and a tick hook into `MinecraftServer#tickServer`. Chat and command routing are wired on the hook side but not yet patched in (deferred — 1.21.x signed-message system needs its own pass).
+    - `VersionAdapterImpl` — entry point. Wraps the transformer in a JVM `ClassFileTransformer` and registers it on `Instrumentation`.
+
+### Build
+- **Multi-project layout extended**: 9 adapter modules added to `settings.gradle`. Root `build.gradle` configures every adapter subproject to depend on `:VoidMC-API:common` and to use ASM 9.7 (`asm`, `asm-tree`, `asm-commons`) as `compileOnly` — pinned, no open ranges. Verified: `gradle build` succeeds across all 12 subprojects.
+- **Internal license note**: Adapters never put the Minecraft jar on the compile classpath. Internal symbol resolution uses the Instrumentation API and reflection, not copied source from MCP / Yarn / other modding projects.
+
 ## v0.1.0 — 2026-04-12
 
 ### Project Structure
